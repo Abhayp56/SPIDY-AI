@@ -35,7 +35,16 @@
 - **Floating Dark-Glass Capsule HUD (`ui_island.py`):** Redesigned top-bezel capsule (`#0E0E10` obsidian glass, `#F2F2F5` / `#C9C9D2` / `#9A9AA6` / `#3E3E45` 4-level LED matrix orb, reactive waveform, `Consolas` typography) with a matching dark-glass right-click menu and quick command bar.
 - **Visual Explanation Cards (`ui_cards.py`, `actions/visual_explain.py`):** Synchronized on-screen visual cards (cards, lists, notes, tables, flowcharts, diagrams, and math formatting) while S.P.I.D.Y. explains concepts aloud.
 - **Learned Skills (`actions/save_skill.py`, `actions/use_skill.py`, `actions/forget_skill.py`):** Save, reuse, and forget multi-step workflows as reusable local skills (`memory/skills/`).
-- **Desktop Hands & Windows UIA (`actions/desktop_hands.py`, `core/opensky_hands/`):** Multi-step desktop goal execution with Windows UI Automation, OS-first actions, and numbered screen overlays (`ui_numbers.py`).
+- **Desktop Hands & Windows UIA (`actions/desktop_hands.py`, `core/opensky_hands/`):** Multi-step desktop goal execution with Windows UI Automation, OS-first actions, numbered screen overlays (`ui_numbers.py`), and a **FreeAI Second Brain** (`core/opensky_hands/freeai_client.py`) to offload planning/reasoning and avoid Gemini quota limits.
+
+### 🔑 FreeAI Second-Brain API Key Setup
+1. Visit **[freeai.com](https://www.freeai.com)** ([API Docs](https://www.freeai.com/docs)) and create/copy your API token.
+2. Open `config/api_keys.json` (copied from `config/api_keys.json.example`) and add your key:
+   ```json
+   "freeai_api_key": "YOUR_FREEAI_API_KEY_HERE",
+   "freeai_model": "auto/reasoning:free"
+   ```
+   *(Alternatively, set the `FREEAI_API_KEY` and optional `FREEAI_MODEL` environment variables.)*
 
 ### 🔄 Changed
 - **Strict & Proportional Persona (`core/prompt.txt`):** Crisp, direct operator responses scaled to the question — zero filler and no unnecessary follow-up questions.
@@ -231,6 +240,8 @@ Open `config/api_keys.json` and add your key:
 ```json
 {
   "gemini_api_key": "YOUR_GEMINI_API_KEY_HERE",
+  "freeai_api_key": "YOUR_FREEAI_API_KEY_HERE",
+  "freeai_model": "auto/reasoning:free",
   "ui_mode": "island",
   "assistant_name": "S.P.I.D.Y.",
   "voice_name": "Alnilam"
