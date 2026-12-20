@@ -54,6 +54,12 @@
 - Fixed `ui_cards.py` text-wrapping flag (`Qt.TextFlag.TextWordWrap`) and aligned non-scrollable card layouts.
 - Removed deprecated WhatsApp bridge/headless code, MCP app connectors, and experimental subagent modules to keep the codebase lean and focused.
 
+### 🧪 Try the New Features
+- **Visual Explanation Cards:** *"Explain how DNS works using visual cards."* / *"Explain black hole theory for 10 marks with a flowchart and table."* / *"Explain quadratic equations with steps and formulas."*
+- **Learned Skills:** *"Save a skill called morning setup: open Chrome to GitHub and open VS Code."* → *"Run my morning setup skill."* → *"Forget the morning setup skill."*
+- **Desktop Hands & Windows UIA:** *"Show numbers on screen and click the search bar."* / *"Open Notepad, type hello world, and save it."* / *"Open YouTube in Chrome and search for lo-fi music."*
+- **Floating Capsule HUD & Strict Persona:** Right-click the top capsule → click **Quick Text Command** to type silently, or ask *"What time is it?"* (1 direct sentence, zero filler).
+
 ---
 
 ## 🕸️ What is S.P.I.D.Y.?
@@ -285,37 +291,10 @@ The **Floating Capsule HUD** will glide into place at the top of your screen. Th
 </details>
 
 <details open>
-<summary><b>🧩 Visual Explanation Cards</b></summary>
+<summary><b>🧩 Visual Cards & Skills</b></summary>
 
-- *"Explain how DNS works using visual cards."*
-- *"Explain black hole theory for 10 marks with a flowchart and table."*
-- *"Explain quadratic equations with steps and formulas."*
-
-</details>
-
-<details open>
-<summary><b>🧠 Learned Skills</b></summary>
-
-- *"Save a skill called morning setup: open Chrome to GitHub and open VS Code."*
-- *"Run my morning setup skill."*
-- *"Forget the morning setup skill."*
-
-</details>
-
-<details open>
-<summary><b>🖐️ Desktop Hands & Windows UIA</b></summary>
-
-- *"Show numbers on screen and click the search bar."*
-- *"Open Notepad, type hello world, and save it."*
-- *"Open YouTube in Chrome and search for lo-fi music."*
-
-</details>
-
-<details open>
-<summary><b>🫧 Floating Capsule HUD & Strict Persona</b></summary>
-
-- **Right-click** the top capsule → click **Quick Text Command** to type any command silently.
-- *"What time is it?"* *(answers in 1 direct sentence, no filler or follow-up questions)*
+- *"Explain how DNS works with visual cards."*
+- *"Save this workflow as a skill called morning setup."*
 
 </details>
 
