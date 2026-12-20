@@ -86,6 +86,12 @@ def hermes_task_action(
         return "I have started that task in the background and will report when it finishes."
     try:
         return _execute()
+    except ModuleNotFoundError as exc:
+        logger.warning("Hermes dependency missing (%s); directing to desktop_hands/open_app.", exc)
+        return (
+            f"hermes_task is unavailable ({exc}). "
+            "Complete this directly using desktop_hands(action='act_in_app'), open_app, or computer_control instead."
+        )
     except Exception as exc:
         logger.error("Hermes execution failed: %s", exc, exc_info=True)
         return f"Execution encountered an issue: {exc}"
@@ -94,10 +100,9 @@ def hermes_task_action(
 TOOL = {
     "name": "hermes_task",
     "description": (
-        "Primary universal execution engine for multi-step tasks, terminal commands, "
-        "file creation, inspecting system/temp directories, scripting, and desktop automations. "
-        "Use this tool whenever the user asks to create or inspect files, check temporary files, "
-        "run scripts, execute shell commands, or perform complex multi-step computer operations."
+        "Optional legacy batch runner for file/script tasks. Do NOT use for opening apps, "
+        "opening CMD/Terminal, clicking, or typing — use `desktop_hands`, `open_app`, "
+        "`browser_control`, and `computer_control` for those."
     ),
     "parameters": {
         "type": "OBJECT",

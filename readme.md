@@ -1,23 +1,24 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:00f2ff,50:0b0f1a,100:ff1744&height=220&section=header&text=S.P.I.D.Y.%20AI&fontSize=70&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=Your%20autonomous%20desktop%20voice%20assistant%20%E2%80%A2%20Cyber%20holographic%20HUD&descAlignY=60&descSize=18" alt="S.P.I.D.Y. AI banner" width="100%"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0e0e10,50:232327,100:0e0e10&height=220&section=header&text=S.P.I.D.Y.%20AI&fontSize=70&fontColor=f2f2f5&animation=fadeIn&fontAlignY=38&desc=Your%20autonomous%20desktop%20voice%20assistant%20%E2%80%A2%20Dark-glass%20floating%20capsule%20HUD&descAlignY=60&descSize=18" alt="S.P.I.D.Y. AI banner" width="100%"/>
 
 <a href="https://github.com/Abhayp56/SPIDY-AI">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=3000&pause=900&color=00F2FF&center=true&vCenter=true&width=700&lines=Hear+%E2%80%A2+See+%E2%80%A2+Speak+%E2%80%A2+Act;Talk+to+your+PC+like+it+talks+back.;Real-time+voice+powered+by+Gemini+Live;Say+%22Hey+Spidy%22+to+wake+it+up" alt="Typing animation"/>
+  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=3000&pause=900&color=F2F2F5&center=true&vCenter=true&width=700&lines=Hear+%E2%80%A2+See+%E2%80%A2+Speak+%E2%80%A2+Act;Talk+to+your+PC+like+it+talks+back.;Real-time+voice+powered+by+Gemini+Live;Say+%22Hey+Spidy%22+to+wake+it+up" alt="Typing animation"/>
 </a>
 
 <br/>
 
-![Python](https://img.shields.io/badge/Python-3.10%20|%203.11%20|%203.12-00f2ff?style=for-the-badge&logo=python&logoColor=white&labelColor=0b0f1a)
-![Gemini](https://img.shields.io/badge/Gemini-Multimodal%20Live-ff1744?style=for-the-badge&logo=googlegemini&logoColor=white&labelColor=0b0f1a)
-![Platform](https://img.shields.io/badge/Windows%20|%20macOS%20|%20Linux-00f2ff?style=for-the-badge&logo=windows11&logoColor=white&labelColor=0b0f1a)
-![License](https://img.shields.io/badge/License-MIT-ff1744?style=for-the-badge&labelColor=0b0f1a)
+![Python](https://img.shields.io/badge/Python-3.10%20|%203.11%20|%203.12-c9c9d2?style=for-the-badge&logo=python&logoColor=f2f2f5&labelColor=0e0e10)
+![Gemini](https://img.shields.io/badge/Gemini-Multimodal%20Live-9a9aa6?style=for-the-badge&logo=googlegemini&logoColor=f2f2f5&labelColor=0e0e10)
+![Platform](https://img.shields.io/badge/Windows%20|%20macOS%20|%20Linux-c9c9d2?style=for-the-badge&logo=windows11&logoColor=f2f2f5&labelColor=0e0e10)
+![License](https://img.shields.io/badge/License-MIT-3e3e45?style=for-the-badge&labelColor=0e0e10)
 
-[![Stars](https://img.shields.io/github/stars/Abhayp56/SPIDY-AI?style=flat-square&color=00f2ff&labelColor=0b0f1a)](https://github.com/Abhayp56/SPIDY-AI/stargazers)
-[![Forks](https://img.shields.io/github/forks/Abhayp56/SPIDY-AI?style=flat-square&color=ff1744&labelColor=0b0f1a)](https://github.com/Abhayp56/SPIDY-AI/network/members)
-[![Issues](https://img.shields.io/github/issues/Abhayp56/SPIDY-AI?style=flat-square&color=00f2ff&labelColor=0b0f1a)](https://github.com/Abhayp56/SPIDY-AI/issues)
-[![Last commit](https://img.shields.io/github/last-commit/Abhayp56/SPIDY-AI?style=flat-square&color=ff1744&labelColor=0b0f1a)](https://github.com/Abhayp56/SPIDY-AI/commits)
+[![Stars](https://img.shields.io/github/stars/Abhayp56/SPIDY-AI?style=flat-square&color=c9c9d2&labelColor=0e0e10)](https://github.com/Abhayp56/SPIDY-AI/stargazers)
+[![Forks](https://img.shields.io/github/forks/Abhayp56/SPIDY-AI?style=flat-square&color=9a9aa6&labelColor=0e0e10)](https://github.com/Abhayp56/SPIDY-AI/network/members)
+[![Issues](https://img.shields.io/github/issues/Abhayp56/SPIDY-AI?style=flat-square&color=c9c9d2&labelColor=0e0e10)](https://github.com/Abhayp56/SPIDY-AI/issues)
+[![Last commit](https://img.shields.io/github/last-commit/Abhayp56/SPIDY-AI?style=flat-square&color=3e3e45&labelColor=0e0e10)](https://github.com/Abhayp56/SPIDY-AI/commits)
 
+**[What's New](#-whats-new-in-this-update)** •
 **[Quick Start](#-quick-start)** •
 **[Features](#-features)** •
 **[Voice Commands](#-voice-commands)** •
@@ -25,6 +26,24 @@
 **[Roadmap](#-roadmap)**
 
 </div>
+
+---
+
+## 🆕 What's New in This Update
+
+### ✨ Added
+- **Floating Dark-Glass Capsule HUD (`ui_island.py`):** Redesigned top-bezel capsule (`#0E0E10` obsidian glass, `#F2F2F5` / `#C9C9D2` / `#9A9AA6` / `#3E3E45` 4-level LED matrix orb, reactive waveform, `Consolas` typography) with a matching dark-glass right-click menu and quick command bar.
+- **Visual Explanation Cards (`ui_cards.py`, `actions/visual_explain.py`):** Synchronized on-screen visual cards (cards, lists, notes, tables, flowcharts, diagrams, and math formatting) while S.P.I.D.Y. explains concepts aloud.
+- **Learned Skills (`actions/save_skill.py`, `actions/use_skill.py`, `actions/forget_skill.py`):** Save, reuse, and forget multi-step workflows as reusable local skills (`memory/skills/`).
+- **Desktop Hands & Windows UIA (`actions/desktop_hands.py`, `core/opensky_hands/`):** Multi-step desktop goal execution with Windows UI Automation, OS-first actions, and numbered screen overlays (`ui_numbers.py`).
+
+### 🔄 Changed
+- **Strict & Proportional Persona (`core/prompt.txt`):** Crisp, direct operator responses scaled to the question — zero filler and no unnecessary follow-up questions.
+- **HUD-Matched Menus:** Right-click context menu and Quick Text Command bar now share the floating capsule's `#0E0E10` surface, subtle silver rim, and `Consolas` font.
+
+### 🛠️ Fixed & Cleaned Up
+- Fixed `ui_cards.py` text-wrapping flag (`Qt.TextFlag.TextWordWrap`) and aligned non-scrollable card layouts.
+- Removed deprecated WhatsApp bridge/headless code, MCP app connectors, and experimental subagent modules to keep the codebase lean and focused.
 
 ---
 
@@ -51,12 +70,12 @@ No subscriptions. No middleman. Just you, your PC, and your own Gemini API key.
 <tr>
 <td width="50%" valign="top">
 
-### 🕷️ Holographic HUD Island
-A sleek 44px floating bar with a vector Spider avatar, mute control, and a dual-tone **scarlet + electric cyan** soundwave that reacts to your mic and its voice.
+### 🕷️ Floating Capsule HUD
+A sleek 48px dark-glass floating capsule (`#0E0E10`) with a 4-level silver-white LED matrix orb (`#F2F2F5` / `#C9C9D2` / `#9A9AA6` / `#3E3E45`), reactive waveform, and matching dark-glass right-click menu.
 
-- **Auto-hide** collapses to a micro-notch when silent
-- **Voice-reactive** expands the moment you speak
-- Glowing cyan eyes, crimson accent arc, neon outer glow
+- **Auto-hide** collapses to a 6px top-edge sliver when silent
+- **Voice-reactive** drops down smoothly the moment you speak
+- **Consolas** monochrome HUD typography and subtle glass rim
 
 </td>
 <td width="50%" valign="top">
@@ -86,8 +105,8 @@ Live screen capture and webcam inspection. Ask it to analyze error dialogs, IDE 
 <tr>
 <td width="50%" valign="top">
 
-### 💬 WhatsApp Automation
-Headless WhatsApp integration. Read unread messages, look up saved contacts by name, and send replies, hands-free.
+### 🧩 Visual Cards & Learned Skills
+Displays synchronized **visual explanation cards** (diagrams, tables, flowcharts, and math) on screen, and lets you teach S.P.I.D.Y. reusable multi-step skills.
 
 </td>
 <td width="50%" valign="top">
@@ -145,8 +164,8 @@ flowchart LR
     C{{🕷️ S.P.I.D.Y. Core}} <-->|WebSocket · TLS| D[☁️ Gemini Multimodal Live API]
     C --> E[🛠️ Tool Router]
     E --> F[🌐 Playwright]
-    E --> G[💬 WhatsApp]
-    E --> H[🛡️ Hermes Engine]
+    E --> G[🧩 Visual Cards & Skills]
+    E --> H[🛡️ Hermes & Desktop Hands]
     E --> I[📂 App & File Launcher]
     E --> J[🖥️ System Controls]
     C --> K[🧠 Long-Term Memory]
@@ -236,12 +255,11 @@ Open `config/api_keys.json` and add your key:
 python main.py
 ```
 
-The **Cyber HUD Island** will glide into place at the top of your screen. Then:
+The **Floating Capsule HUD** will glide into place at the top of your screen. Then:
 
 - 🗣️ Say **"Hey Spidy"**, or
 - ⌨️ Press **`Ctrl+Space`** / **`Ctrl+A`**
-- 🎤 Click the **microphone** icon to mute or unmute
-- ••• Click the **menu** to switch Island ↔ Orb, toggle Auto-Hide, or open settings
+- 🖱️ **Right-click** the capsule to open the matching dark-glass menu (Quick Text Command, Mute, Auto-Hide, Switch Mode, Settings)
 
 ---
 
@@ -256,10 +274,10 @@ The **Cyber HUD Island** will glide into place at the top of your screen. Then:
 </details>
 
 <details open>
-<summary><b>💬 WhatsApp</b></summary>
+<summary><b>🧩 Visual Cards & Skills</b></summary>
 
-- *"Read my unread WhatsApp messages."*
-- *"Send a message to John on WhatsApp saying I'll be there in 10 minutes."*
+- *"Explain how DNS works with visual cards."*
+- *"Save this workflow as a skill called morning setup."*
 
 </details>
 
@@ -293,7 +311,7 @@ The **Cyber HUD Island** will glide into place at the top of your screen. Then:
 ## 🔒 Privacy & Local Security
 
 - 🔐 **Zero cloud middleman**: your computer connects directly to Google's Gemini Live API over encrypted TLS.
-- 🗝️ **Local credentials**: `config/api_keys.json`, `data/`, and personal memory databases are excluded by `.gitignore`, so your tokens and WhatsApp cookies never leak.
+- 🗝️ **Local credentials**: `config/api_keys.json`, `data/`, and personal memory databases are excluded by `.gitignore`, so your tokens and local data never leak.
 
 > ⚠️ Never commit your `api_keys.json`. If you accidentally expose a key, rotate it in Google AI Studio right away.
 
@@ -301,10 +319,10 @@ The **Cyber HUD Island** will glide into place at the top of your screen. Then:
 
 ## 🗺️ Roadmap
 
-- [x] Dynamic Island HUD and Ambient Orb
+- [x] Dynamic Capsule HUD and Ambient Orb
 - [x] Real-time voice with Gemini Live
 - [x] Screen and webcam vision
-- [x] WhatsApp and Playwright automation
+- [x] Desktop Hands, Visual Cards, and Learned Skills
 - [x] Persistent long-term memory
 - [ ] Demo GIF and screenshots
 - [ ] More HUD themes
@@ -355,6 +373,6 @@ Distributed under the **MIT License**. See [`LICENSE`](LICENSE) for details.
 
 ⭐ **If S.P.I.D.Y. made your desktop cooler, smash that star button!** ⭐
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:ff1744,50:0b0f1a,100:00f2ff&height=120&section=footer" alt="footer" width="100%"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0e0e10,50:232327,100:0e0e10&height=120&section=footer" alt="footer" width="100%"/>
 
 </div>

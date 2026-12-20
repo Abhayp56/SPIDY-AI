@@ -73,15 +73,16 @@ class IslandWidget(QWidget):
       - SPEAKING:  Medium capsule (~410px) with red speaking indicator & speech waveform.
     """
 
-    # A calm, centered voice surface inspired by the supplied references.
-    WINDOW_W = 300
-    WINDOW_H = 78
+    # ASTRA notch.js drop-capsule dimensions
+    WINDOW_W = 336
+    WINDOW_H = 48
     EXPANDED_H = WINDOW_H
     W_LISTENING = WINDOW_W
     W_THINKING = WINDOW_W
     W_SPEAKING = WINDOW_W
-    COLLAPSED_W = 44
+    COLLAPSED_W = 64
     COLLAPSED_H = 6
+    DROP_GAP_Y = 14
 
     def __init__(self, ui_controller: "JarvisIslandUI"):
         super().__init__(
@@ -126,10 +127,10 @@ class IslandWidget(QWidget):
 
         self._update_geometry_pos()
 
-        # Smooth Slide & Expansion Animation (240ms OutCubic)
+        # ASTRA liquid-spring drop animation (440ms OutBack on open, 300ms InCubic on close)
         self._anim = QPropertyAnimation(self, b"anim_progress")
-        self._anim.setDuration(260)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.setDuration(440)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutBack)
 
         # 60 FPS Animation Timer (Waveform oscillation, eye breathing, spinner)
         self._timer = QTimer(self)
@@ -147,12 +148,14 @@ class IslandWidget(QWidget):
         return self._progress
 
     def set_anim_progress(self, val: float):
-        self._progress = max(0.0, min(1.0, val))
+        # Allow slight OutBack overshoot on y while clamping visual scale safely
+        raw = float(val)
+        self._progress = max(0.0, min(1.0, raw))
 
         self._current_w = self.COLLAPSED_W + (self.WINDOW_W - self.COLLAPSED_W) * self._progress
         self._current_h = self.COLLAPSED_H + (self.EXPANDED_H - self.COLLAPSED_H) * self._progress
-        # The compact card stays attached to the top edge in every state.
-        self._current_y = self._screen_y
+        # ASTRA drop capsule: rises from top bezel (y=2) and springs down to DROP_GAP_Y (14px)
+        self._current_y = self._screen_y + 2.0 + (self.DROP_GAP_Y - 2.0) * max(0.0, raw)
 
         self._update_geometry_pos()
         self.update()
@@ -180,18 +183,22 @@ class IslandWidget(QWidget):
         self._is_expanded = True
         self.show()
         self._anim.stop()
+        self._anim.setDuration(440)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutBack)
         self._anim.setStartValue(self._progress)
         self._anim.setEndValue(1.0)
         self._anim.start()
         self.update()
 
     def collapse(self):
-        """Shrink to the small always-visible bar at the top center."""
+        """Fold back up into the top edge (ASTRA notch.js closing curve)."""
         self._collapse_timer.stop()
         if not self._is_expanded and self._progress <= 0.001:
             return
         self._is_expanded = False
         self._anim.stop()
+        self._anim.setDuration(300)
+        self._anim.setEasingCurve(QEasingCurve.Type.InCubic)
         self._anim.setStartValue(self._progress)
         self._anim.setEndValue(0.0)
         self._anim.start()
@@ -263,106 +270,182 @@ class IslandWidget(QWidget):
         self.expand(keep_alive=(self._state in ("SPEAKING", "THINKING")))
         self.update()
 
-    # ── Paint Pipeline ────────────────────────────────────────────────────────
+    # ── Paint Pipeline (ASTRA notch.js Drop Capsule) ──────────────────────────
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        # Leave the area around the card fully transparent so the desktop shows through.
-        panel = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
-        p.setPen(Qt.PenStyle.NoPen)
-        if self._progress < 0.18:
-            p.setBrush(QColor("#080808"))
-            p.drawRoundedRect(panel, panel.height() / 2, panel.height() / 2)
-            p.setBrush(QColor(220, 220, 225, 175))
-            p.drawRoundedRect(QRectF(panel.center().x() - 8, panel.center().y() - 1, 16, 2), 1, 1)
+
+        w, h = float(self.width()), float(self.height())
+        if w <= 4 or h <= 2:
             return
-        p.setBrush(QColor("#050505"))
-        # The panel shares its top edge with the screen and curves inward
-        # through soft shoulders, like a centered notch merging into a header.
-        shoulder = min(40.0, panel.width() * 0.14)
-        top_lip = min(11.0, panel.height() * 0.14)
-        curve_drop = min(23.0, panel.height() * 0.31)
-        lower_radius = min(16.0, panel.height() * 0.22)
-        left, top = panel.left(), panel.top()
-        right, bottom = panel.right(), panel.bottom()
-        shape = QPainterPath()
-        shape.moveTo(left, top)
-        shape.lineTo(right, top)
-        shape.lineTo(right, top + top_lip)
-        shape.cubicTo(right, top + top_lip + curve_drop * 0.85,
-                      right - shoulder, top + top_lip + curve_drop * 0.35,
-                      right - shoulder, top + top_lip + curve_drop)
-        shape.lineTo(right - shoulder, bottom - lower_radius)
-        shape.cubicTo(right - shoulder, bottom - lower_radius * 0.35,
-                      right - shoulder - lower_radius * 0.35, bottom,
-                      right - shoulder - lower_radius, bottom)
-        shape.lineTo(left + shoulder + lower_radius, bottom)
-        shape.cubicTo(left + shoulder + lower_radius * 0.35, bottom,
-                      left + shoulder, bottom - lower_radius * 0.35,
-                      left + shoulder, bottom - lower_radius)
-        shape.lineTo(left + shoulder, top + top_lip + curve_drop)
-        shape.cubicTo(left + shoulder, top + top_lip + curve_drop * 0.35,
-                      left, top + top_lip + curve_drop * 0.85,
-                      left, top + top_lip)
-        shape.closeSubpath()
-        p.drawPath(shape)
 
-        # Model/assistant label, kept deliberately quiet like the reference.
-        p.setPen(QColor("#777777"))
-        p.setFont(QFont("Segoe UI", 6))
-        p.drawText(QPointF(panel.x() + 12, panel.y() + 13), self._brand_text.title())
+        # Collapsed resting sliver at top edge
+        if self._progress < 0.18:
+            sliver = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
+            p.setPen(QPen(QColor(201, 201, 210, 95), 1.0))
+            p.setBrush(QColor(14, 14, 16, 245))
+            p.drawRoundedRect(sliver, sliver.height() / 2.0, sliver.height() / 2.0)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(242, 242, 245, 160))
+            p.drawRoundedRect(QRectF(w / 2.0 - 10.0, h / 2.0 - 0.8, 20.0, 1.6), 0.8, 0.8)
+            return
 
-        # Centered soft waveform. Heights breathe with the microphone and state.
-        center_x, center_y = self.width() / 2.0, panel.y() + 28
-        heights = [4, 7, 11, 17, 12, 15, 10, 6, 4]
-        gap = 6
-        active = self._state in ("LISTENING", "SPEAKING", "THINKING", "WORKING")
-        for i, base in enumerate(heights):
-            wobble = (0.5 + 0.5 * math.sin(self._phase + i * 0.85)) if active else 0.22
-            gain = 0.58 + wobble * 0.35
-            if self._state in ("LISTENING", "SPEAKING"):
-                gain += self._audio_level * 1.1
-            bar_h = base * gain
-            x = center_x + (i - (len(heights) - 1) / 2) * gap
-            # Dim halo track with a luminous white core, matching the supplied voice visual.
-            p.setBrush(QColor(255, 255, 255, 24))
-            p.drawRoundedRect(QRectF(x - 4.5, center_y - base * 0.75, 9, base * 1.5), 4.5, 4.5)
-            p.setBrush(QColor(244, 244, 250, 235 if active else 190))
-            p.drawRoundedRect(QRectF(x - 3.5, center_y - bar_h / 2, 7, bar_h), 3.5, 3.5)
+        # Drop pill surface (#0E0E10) with soft outer shadow & 1px rgba(201,201,210,0.16) ring
+        pill = QRectF(3.0, 2.0, w - 6.0, h - 5.0)
+        rad = pill.height() / 2.0
 
-        caption = self._center_text or "Hey, how can I help?"
-        p.setPen(QColor("#F1F1F1"))
-        p.setFont(QFont("Segoe UI", 8))
-        p.drawText(QRectF(panel.x() + 12, center_y + 15, panel.width() - 24, 16),
-                   Qt.AlignmentFlag.AlignCenter, caption[:32])
-
-        # Bottom activity capsule: state and latest activity use the reference's
-        # neutral text with a small state-colored pixel mark.
-        status = {"SLEEPING": "Ready", "LISTENING": "Listening", "THINKING": "Thinking",
-                  "WORKING": "Working", "SPEAKING": "Responding", "MUTED": "Muted"}.get(self._state, self._state.title())
-        color = {"LISTENING": "#8EC7F5", "THINKING": "#FF8E8E", "WORKING": "#FF8E8E",
-                 "SPEAKING": "#8EC7F5", "MUTED": "#F4AE54"}.get(self._state, "#B8B8B8")
-        status_y = panel.bottom() - 10
-        p.setPen(QColor("#858585"))
-        p.setFont(QFont("Segoe UI", 6))
-        p.drawText(QRectF(panel.x() + 12, status_y - 10, panel.width() - 24, 10),
-                   Qt.AlignmentFlag.AlignCenter, self._activity[:64])
-        p.setBrush(QColor(color))
-        p.drawRoundedRect(QRectF(center_x - 35, status_y + 2, 5, 5), 1.5, 1.5)
-        p.setPen(QColor("#F2F2F2"))
-        p.setFont(QFont("Segoe UI", 7))
-        p.drawText(QRectF(center_x - 25, status_y - 4, 70, 15), Qt.AlignmentFlag.AlignLeft, status)
-
-        # Stop/listen control, shown as the same warm outlined ring as the sample.
-        stop_x, stop_y = panel.right() - 14, panel.bottom() - 14
-        stop_color = QColor("#F4AE54") if self._state in ("LISTENING", "SPEAKING") else QColor("#9A9A9A")
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(stop_color, 2))
-        p.drawEllipse(QPointF(stop_x, stop_y), 6, 6)
-        p.setBrush(stop_color)
+        # Ambient shadow underneath
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawRoundedRect(QRectF(stop_x - 2, stop_y - 2, 4, 4), 1, 1)
+        p.setBrush(QColor(14, 14, 16, int(110 * self._progress)))
+        p.drawRoundedRect(pill.translated(0, 2.5), rad, rad)
+
+        # Clip interior for ASTRA edge glows & top specular glint
+        clip_path = QPainterPath()
+        clip_path.addRoundedRect(pill, rad, rad)
+        p.save()
+        p.setClipPath(clip_path)
+
+        p.fillRect(pill, QColor(14, 14, 16, 250))
+
+        # Left & right blooming radial edge glows (ASTRA nc-glow.l / nc-glow.r)
+        glow_base, glow_dim = self._astra_state_glows()
+        reactive = 0.35 + min(0.65, self._audio_level * 1.4)
+        for gx in (pill.left() + 6.0, pill.right() - 6.0):
+            rg = QRadialGradient(QPointF(gx, pill.center().y()), pill.height() * 1.45)
+            c_hi = QColor(glow_base)
+            c_hi.setAlpha(int(85 * reactive * self._progress))
+            c_mid = QColor(glow_dim)
+            c_mid.setAlpha(int(36 * reactive * self._progress))
+            rg.setColorAt(0.0, c_hi)
+            rg.setColorAt(0.5, c_mid)
+            rg.setColorAt(1.0, QColor(14, 14, 16, 0))
+            p.fillRect(pill, QBrush(rg))
+
+        # Top glassy specular highlight (rgba(242,242,245,0.08) -> 0)
+        top_grad = QLinearGradient(pill.left(), pill.top(), pill.left(), pill.top() + pill.height() * 0.48)
+        top_grad.setColorAt(0.0, QColor(242, 242, 245, 22))
+        top_grad.setColorAt(1.0, QColor(242, 242, 245, 0))
+        p.fillRect(QRectF(pill.left(), pill.top(), pill.width(), pill.height() * 0.48), QBrush(top_grad))
+        p.restore()
+
+        # Subtle outer rim + top 1px glint
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(201, 201, 210, 42), 1.0))
+        p.drawRoundedRect(pill, rad, rad)
+        p.setPen(QPen(QColor(242, 242, 245, 32), 1.0))
+        p.drawLine(QPointF(pill.left() + rad, pill.top() + 0.8), QPointF(pill.right() - rad, pill.top() + 0.8))
+
+        if self._progress < 0.45:
+            return
+
+        content_alpha = max(0.0, min(1.0, (self._progress - 0.45) / 0.45))
+        p.save()
+        p.setOpacity(content_alpha)
+
+        # ── Left Wing: Brand Mark (ASTRA nc-mark) ────────────────────────────
+        p.setPen(QColor(242, 242, 245))
+        p.setFont(QFont("Consolas", 10, QFont.Weight.ExtraBold))
+        p.drawText(
+            QRectF(pill.left() + 18.0, pill.top(), 92.0, pill.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            self._brand_text[:10],
+        )
+
+        # ── Center: ASTRA Camera-Lens Orb + 4-Level LED Matrix ───────────────
+        orb_c = pill.center()
+        orb_r = 14.5
+        p.setBrush(QColor(14, 14, 16))
+        p.setPen(QPen(QColor(201, 201, 210, 48), 1.5))
+        p.drawEllipse(orb_c, orb_r + 1.5, orb_r + 1.5)
+
+        orb_grad = QRadialGradient(orb_c, orb_r)
+        orb_grad.setColorAt(0.0, QColor(35, 35, 39))
+        orb_grad.setColorAt(0.74, QColor(14, 14, 16))
+        orb_grad.setColorAt(1.0, QColor(14, 14, 16))
+        p.setBrush(QBrush(orb_grad))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(orb_c, orb_r, orb_r)
+        self._draw_astra_led_globe(p, orb_c)
+
+        # ── Right Wing: Waveform / Thinking Spinner (ASTRA nc-status) ────────
+        right_box = QRectF(orb_c.x() + orb_r + 12.0, pill.top(), pill.right() - (orb_c.x() + orb_r + 28.0), pill.height())
+        if self._state in ("LISTENING", "SPEAKING"):
+            self._draw_astra_wave(p, right_box)
+        elif self._state in ("THINKING", "WORKING"):
+            self._draw_astra_thinking(p, right_box)
+        else:
+            lbl = "MUTED" if self._state == "MUTED" else "READY"
+            p.setPen(QColor(154, 154, 166))
+            p.setFont(QFont("Consolas", 9, QFont.Weight.Bold))
+            p.drawText(right_box, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, lbl)
+
+        p.restore()
+
+    def _astra_state_glows(self) -> tuple[QColor, QColor]:
+        if self._state in ("LISTENING", "SPEAKING"):
+            return QColor("#F2F2F5"), QColor("#9A9AA6")
+        if self._state in ("THINKING", "WORKING"):
+            return QColor("#C9C9D2"), QColor("#63636E")
+        return QColor("#9A9AA6"), QColor("#3E3E45")
+
+    def _draw_astra_led_globe(self, p: QPainter, c: QPointF) -> None:
+        """ASTRA's 4-level monochrome LED pixel globe inside the center lens."""
+        pal = (QColor(62, 62, 69), QColor(154, 154, 166), QColor(201, 201, 210), QColor(242, 242, 245))
+        grid = (-4.5, -1.5, 1.5, 4.5)
+        active = self._state in ("LISTENING", "SPEAKING", "THINKING", "WORKING")
+        for gx in grid:
+            for gy in grid:
+                dist = math.hypot(gx, gy)
+                if dist > 6.2:
+                    continue
+                if self._state in ("THINKING", "WORKING"):
+                    ang = math.atan2(gy, gx) - math.radians(self._spinner_angle)
+                    lvl = 3 if math.cos(ang) > 0.4 else (2 if math.cos(ang) > -0.2 else 0)
+                elif active:
+                    wave = 0.5 + 0.5 * math.sin(self._phase * 1.4 - dist * 0.55)
+                    boost = self._audio_level * 1.8
+                    score = wave + boost - dist * 0.08
+                    lvl = 3 if score > 1.05 else (2 if score > 0.65 else (1 if score > 0.3 else 0))
+                else:
+                    lvl = 1 if dist < 3.0 else 0
+                p.setBrush(pal[lvl])
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawRect(QRectF(c.x() + gx - 1.1, c.y() + gy - 1.1, 2.2, 2.2))
+
+    def _draw_astra_wave(self, p: QPainter, box: QRectF) -> None:
+        """ASTRA monochrome vertical waveform bars in the right capsule wing."""
+        bars = 9
+        gap = 5.5
+        start_x = box.right() - (bars - 1) * gap - 4.0
+        cy = box.center().y()
+        for i in range(bars):
+            env = 1.0 - abs(i - (bars - 1) / 2.0) / (bars / 2.0)
+            wobble = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(self._phase * 1.6 + i * 0.75))
+            amp = max(0.15, min(1.0, 0.18 + wobble * (0.28 + self._audio_level * 1.35) * (0.55 + 0.45 * env)))
+            bh = 3.5 + amp * 16.5
+            alpha = 240 if i in (3, 4, 5) else (195 if i in (2, 6) else 135)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(242, 242, 245, alpha))
+            p.drawRoundedRect(QRectF(start_x + i * gap, cy - bh / 2.0, 2.6, bh), 1.3, 1.3)
+
+    def _draw_astra_thinking(self, p: QPainter, box: QRectF) -> None:
+        """ASTRA monochrome rotating arc + uppercase status label."""
+        p.setPen(QColor(201, 201, 210))
+        p.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
+        txt = "WORKING" if self._state == "WORKING" else "THINKING"
+        p.drawText(
+            QRectF(box.left(), box.top(), box.width() - 22.0, box.height()),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            txt,
+        )
+        sc = QPointF(box.right() - 8.0, box.center().y())
+        arc_r = 6.0
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(62, 62, 69), 1.8))
+        p.drawEllipse(sc, arc_r, arc_r)
+        p.setPen(QPen(QColor(242, 242, 245), 1.8))
+        p.drawArc(QRectF(sc.x() - arc_r, sc.y() - arc_r, arc_r * 2, arc_r * 2), int(-self._spinner_angle * 16), 110 * 16)
 
     def _draw_collapsed_notch(self, p: QPainter, cx: float, w: float, h: float):
         """Draws the minimal glowing top bezel micro-notch when user doesn't speak."""
@@ -715,33 +798,45 @@ class IslandWidget(QWidget):
 
     def _show_context_menu(self, global_pos: QPoint):
         menu = QMenu(self)
+        # Match ASTRA floating dark-glass capsule surface, rim, and Consolas typography
+        menu.setWindowFlags(
+            menu.windowFlags()
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.NoDropShadowWindowHint
+        )
+        menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         menu.setStyleSheet("""
             QMenu {
-                background-color: #08101A;
-                color: #F0F9FF;
-                border: 1.5px solid #00F2FF;
-                border-radius: 12px;
+                background-color: rgba(14, 14, 16, 248);
+                color: #F2F2F5;
+                border: 1px solid rgba(201, 201, 210, 56);
+                border-radius: 14px;
                 padding: 8px;
-                font-family: 'Segoe UI', sans-serif;
+                font-family: 'Consolas', monospace;
                 font-size: 11px;
+                font-weight: 600;
             }
             QMenu::item {
                 padding: 7px 22px 7px 12px;
-                border-radius: 6px;
+                border-radius: 8px;
+                color: #F2F2F5;
+            }
+            QMenu::item:disabled {
+                color: #9A9AA6;
             }
             QMenu::item:selected {
-                background-color: #0E2238;
-                color: #00F2FF;
+                background-color: rgba(242, 242, 245, 24);
+                color: #F2F2F5;
             }
             QMenu::separator {
                 height: 1px;
-                background: #18344E;
+                background: rgba(201, 201, 210, 36);
                 margin: 5px 8px;
             }
         """)
 
         state_str = "MUTED" if self.ui_ctrl.muted else self._state
-        header = menu.addAction(f"🕷  {self._brand_text} • {state_str}")
+        header = menu.addAction(f"{self._brand_text} • {state_str}")
         header.setEnabled(False)
         menu.addSeparator()
 
@@ -768,6 +863,9 @@ class IslandWidget(QWidget):
         auto_act.triggered.connect(lambda: set_autostart_enabled(not autostart_on))
 
         menu.addSeparator()
+        quick_txt_act = menu.addAction("⌨  Quick Text Command")
+        quick_txt_act.triggered.connect(self._open_quick_text_bar)
+
         activity_act = menu.addAction("📋  Task Activity")
         activity_act.triggered.connect(self.ui_ctrl.open_task_activity)
         memory_act = menu.addAction("🧠  Memory Review")
@@ -782,6 +880,39 @@ class IslandWidget(QWidget):
         quit_act.triggered.connect(QApplication.instance().quit)
 
         menu.exec(global_pos)
+
+    def _open_quick_text_bar(self):
+        """Open a compact floating text command bar right below the HUD Island."""
+        dlg = QDialog(self)
+        dlg.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.Tool
+        )
+        dlg.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        dlg.setStyleSheet(
+            "QDialog { background-color: rgba(14, 14, 16, 248); border: 1px solid rgba(201, 201, 210, 56); border-radius: 14px; }"
+            "QLineEdit { background: transparent; color: #F2F2F5; border: none; padding: 8px 12px; font-family: 'Consolas', monospace; font-size: 12px; font-weight: 600; }"
+        )
+        layout = QHBoxLayout(dlg)
+        layout.setContentsMargins(6, 2, 6, 2)
+        edit = QLineEdit(dlg)
+        edit.setPlaceholderText("Type a command (e.g. show numbers, open downloads, run workflow...) — Enter to send")
+        edit.setMinimumWidth(420)
+        layout.addWidget(edit)
+
+        def _submit():
+            cmd = edit.text().strip()
+            dlg.accept()
+            if cmd and self.ui_ctrl.on_text_command:
+                self.ui_ctrl.on_text_command(cmd)
+
+        edit.returnPressed.connect(_submit)
+        dlg.adjustSize()
+        pos = self.mapToGlobal(QPoint(max(0, (self.width() - dlg.width()) // 2), self.height() + 8))
+        dlg.move(pos)
+        edit.setFocus()
+        dlg.exec()
 
     def _toggle_auto_hide(self):
         self._auto_hide = not self._auto_hide

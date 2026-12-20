@@ -12,6 +12,8 @@ Architecture & Design Decisions:
 - Integrates with core/explorer_copilot.py for Windows COM automation and AI operations.
 """
 
+import subprocess
+import sys
 from typing import Optional, Any, Dict
 from pathlib import Path
 from core.explorer_copilot import get_explorer_copilot
@@ -70,6 +72,11 @@ def explorer_copilot(
 
     if act in ("open", "open_folder", "open_file", "launch", "show"):
         target_item = target or folder or file_path
+        if not target_item:
+            if sys.platform == "win32":
+                subprocess.Popen(["explorer.exe"])
+                return "Opened File Explorer."
+            return "No file or folder specified to open."
         msg = copilot.open_item(target_item, app=app)
         if speak and callable(speak):
             name_label = Path(str(target_item)).name if target_item else "item"

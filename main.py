@@ -695,6 +695,16 @@ class JarvisLive:
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
         self._session_log: list[str] = []          # conversation turns for end-of-session summary
+        from core.visual_explain_companion import VisualExplainCompanion
+        from core.skill_learner import SkillLearner
+        from core.skill_store import get_skill_store
+        self._explain_companion = VisualExplainCompanion()
+        self._explain_turn_seq  = 0
+        self._skill_store       = get_skill_store()
+        self._skill_learner     = SkillLearner(
+            store=self._skill_store,
+            notify_fn=lambda msg: self.ui.write_log(f"SYS: {msg}"),
+        )
 
         self._session_start_time = time.monotonic()
         self._enhanced_live = True  # proactive audio; auto-disabled if the server rejects it
@@ -993,6 +1003,14 @@ class JarvisLive:
         if self._wake_enabled and not self._awake:
             self.ui.write_log(f"SYS: I'm asleep — say 'Hey {self._asst_name}' or tap WAKE NOW first.")
             return
+        try:
+            from core.opensky_hands.local_router import get_local_router
+            local_res = get_local_router().try_handle(text)
+            if local_res.handled:
+                self.ui.write_log(f"LOCAL [{local_res.tier}]: {local_res.message}")
+                return
+        except Exception as e:
+            print(f"[LocalRouter] Error: {e}")
         asyncio.run_coroutine_threadsafe(
             self.session.send_client_content(
                 turns={"role": "user", "parts": [{"text": text}]},
@@ -1181,6 +1199,12 @@ class JarvisLive:
             parts.append(desktop_ctx)
         if mem_str:
             parts.append(mem_str)
+        try:
+            _sk_idx = self._skill_store.skill_index()
+            if _sk_idx:
+                parts.append(f"[LEARNED SKILLS]\n{_sk_idx}\n")
+        except Exception:
+            pass
         parts.append(sys_prompt)
 
         cfg = dict(
@@ -1439,6 +1463,22 @@ class JarvisLive:
             result = f"Tool '{name}' failed: {e}"
             traceback.print_exc()
             self.speak_error(name, e)
+            try:
+                self._skill_learner.record_tool_error(self._explain_turn_seq, name, str(e))
+            except Exception:
+                pass
+        else:
+            try:
+                if str(result).startswith("Tool '") and "failed:" in str(result):
+                    self._skill_learner.record_tool_error(self._explain_turn_seq, name, str(result))
+                else:
+                    self._skill_learner.record_tool_ok(self._explain_turn_seq, name, args, str(result))
+                    if name == "use_skill":
+                        _sp = self._skill_store.read_skill(str(args.get("name", "")))
+                        if _sp is not None:
+                            self._skill_learner.mark_skill_used(self._explain_turn_seq, _sp)
+            except Exception:
+                pass
 
         _elapsed_tool = time.monotonic() - _t_tool_start
         _sess_t = time.monotonic() - getattr(self, "_session_start_time", _t_tool_start)
@@ -1640,6 +1680,13 @@ class JarvisLive:
         self._vision_cam_active = False
         return True
 
+    def _maybe_auto_explain_from_buffers(self, in_buf: list[str], out_buf: list[str]) -> None:
+        if not in_buf:
+            return
+        user_q = " ".join(in_buf).strip()
+        spoken = " ".join(out_buf).strip()
+        self._explain_companion.maybe_trigger_async(self._explain_turn_seq, user_q, spoken)
+
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
@@ -1666,6 +1713,8 @@ class JarvisLive:
                         if self._interrupted:
                             pass  # discard: interrupted
                         else:
+                            if in_buf:
+                                self._maybe_auto_explain_from_buffers(in_buf, out_buf)
                             if self._turn_done_event and self._turn_done_event.is_set():
                                 self._turn_done_event.clear()
                             # Split into ~50 ms chunks so interrupt() stops audio within 50 ms
@@ -1689,6 +1738,7 @@ class JarvisLive:
                             # twice AND made the avatar mouth it twice.
                             if txt and not _is_repeat_chunk(txt, out_buf):
                                 out_buf.append(txt)
+                                self._maybe_auto_explain_from_buffers(in_buf, out_buf)
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
                                 # alone cannot show. Pure string work — it adds
@@ -1700,6 +1750,8 @@ class JarvisLive:
                             if txt:
                                 if not in_buf:
                                     in_started_at = time.monotonic()
+                                    self._explain_turn_seq += 1
+                                    self._skill_learner.start_turn(self._explain_turn_seq)
                                 in_buf.append(txt)
                                 self._last_user_speech = time.monotonic()
 
@@ -1751,17 +1803,34 @@ class JarvisLive:
                                         "text": full_out,
                                         "ts": datetime.now().isoformat(),
                                     }))
+                                try:
+                                    self._skill_learner.maybe_learn_async(
+                                        self._explain_turn_seq,
+                                        user_text=full_in or getattr(self, "_last_user_input", ""),
+                                        assistant_text=full_out,
+                                    )
+                                except Exception:
+                                    pass
                             elif getattr(self, "_pending_tool_confirm", None):
-                                # Tool finished but model stayed silent — prompt verbal confirmation!
+                                # Tool finished but model stayed silent — prompt verbal response!
                                 pending = self._pending_tool_confirm
                                 self._pending_tool_confirm = None
-                                tool_names = ", ".join(t[0] for t in pending)
-                                tool_results = "; ".join(f"{t[0]}: {t[1]}" for t in pending)
-                                confirm_prompt = (
-                                    f"Task completed: {tool_names}. "
-                                    f"Output: {tool_results}. "
-                                    "State a brief 1-sentence confirmation out loud to the user in the language of the conversation (e.g. 'Done, sir' or 'Chrome is open'). Do not call any tools."
-                                )
+                                if any(t[0] == "visual_explain" for t in pending):
+                                    confirm_prompt = (
+                                        "The visual explanation cards are now displayed on screen. "
+                                        "Immediately teach and explain the topic thoroughly out loud in "
+                                        "4 to 6 clear sentences in the language of the conversation "
+                                        "(core idea, how it works, examples). NEVER say 'I showed you cards' "
+                                        "and do NOT stop after one sentence. Do not call any tools."
+                                    )
+                                else:
+                                    tool_names = ", ".join(t[0] for t in pending)
+                                    tool_results = "; ".join(f"{t[0]}: {t[1]}" for t in pending)
+                                    confirm_prompt = (
+                                        f"Task completed: {tool_names}. "
+                                        f"Output: {tool_results}. "
+                                        "State a brief 1-sentence confirmation out loud to the user in the language of the conversation (e.g. 'Done, sir' or 'Chrome is open'). Do not call any tools."
+                                    )
                                 async def _speak_confirm():
                                     try:
                                         if self.session:
@@ -1789,6 +1858,8 @@ class JarvisLive:
                         tool_summaries = []
                         for fc in response.tool_call.function_calls:
                             print(f"[JARVIS] 📞 {fc.name}")
+                            if fc.name == "visual_explain":
+                                self._explain_companion.mark_explicit_tool_call(self._explain_turn_seq)
                             fr = await self._execute_tool(fc)
                             fn_responses.append(fr)
                             tool_summaries.append((fc.name, str(fr.response.get("result", ""))[:80]))
@@ -2294,6 +2365,14 @@ class JarvisLive:
                     # has no desktop WAKE button — so it wakes JARVIS if asleep.
                     if self._wake_enabled and not self._awake:
                         self.wake(reason="remote command")
+                    try:
+                        from core.opensky_hands.local_router import get_local_router
+                        local_res = get_local_router().try_handle(text)
+                        if local_res.handled:
+                            self.ui.write_log(f"[Web LOCAL/{local_res.tier}]: {local_res.message}")
+                            continue
+                    except Exception as e:
+                        print(f"[Dashboard LocalRouter] Error: {e}")
                     await self.session.send_client_content(
                         turns={"role": "user", "parts": [{"text": text}]},
                         turn_complete=True,
@@ -2312,6 +2391,15 @@ class JarvisLive:
     async def run(self):
         self._loop = asyncio.get_event_loop()
         self._reconnect_event = asyncio.Event()
+        try:
+            from core.opensky_hands.kill_switch import DoubleEscMonitor, get_kill_switch
+            from core.opensky_hands.uia_bridge import get_uia_bridge
+            get_uia_bridge().warm()
+            ks = get_kill_switch()
+            ks.register_callback(self.interrupt)
+            DoubleEscMonitor(ks).start()
+        except Exception:
+            pass
 
         # ── Wire the shared core services to the interface ───────────────────
         # The confirmation gate is useless without a way to ask, and a memory
@@ -2589,6 +2677,21 @@ def main():
     else:
         print("[JARVIS] ⚡ Launching in Dynamic Top Island Bar mode...", flush=True)
         ui = JarvisIslandUI()
+
+    # Pre-create PyQt6 overlays on the main GUI thread so worker threads can signal them safely.
+    try:
+        from ui_annotations import get_annotations_overlay
+        from ui_cards import get_explain_cards_overlay
+        from ui_numbers import get_numbers_overlay
+        from ui_pointer import get_virtual_pointer
+        from ui_review import get_review_sheet
+        get_numbers_overlay()
+        get_virtual_pointer()
+        get_annotations_overlay()
+        get_review_sheet()
+        get_explain_cards_overlay()
+    except Exception:
+        pass
 
     def runner():
         ui.wait_for_api_key()
