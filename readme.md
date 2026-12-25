@@ -36,6 +36,8 @@
 - **Visual Explanation Cards (`ui_cards.py`, `actions/visual_explain.py`):** Synchronized on-screen visual cards (cards, lists, notes, tables, flowcharts, diagrams, and math formatting) while S.P.I.D.Y. explains concepts aloud.
 - **Learned Skills (`actions/save_skill.py`, `actions/use_skill.py`, `actions/forget_skill.py`):** Save, reuse, and forget multi-step workflows as reusable local skills (`memory/skills/`).
 - **Desktop Hands & Windows UIA (`actions/desktop_hands.py`, `core/opensky_hands/`):** Multi-step desktop goal execution with Windows UI Automation, OS-first actions, numbered screen overlays (`ui_numbers.py`), and a **FreeAI Second Brain** (`core/opensky_hands/freeai_client.py`) to offload planning/reasoning and avoid Gemini quota limits.
+- **Screen-Only Silent Response Mode (`main.py`, `memory/config_manager.py`, `ui_island.py`):** Restricts speaker voice playback by default (`voice_output_enabled: false`) while still receiving Gemini Live audio to animate the HUD, with a right-click menu toggle (`Play Voice Output`).
+- **Instant Live-Streaming Response Cards (`ui_cards.py`, `core/visual_explain_companion.py`, `main.py`):** Streams spoken text onto an on-screen dark-glass card in real time as chunks arrive, with zero typewriter lag.
 
 ### 🔑 FreeAI Second-Brain API Key Setup
 1. Visit **[freeai.com](https://www.freeai.com)** ([API Docs](https://www.freeai.com/docs)) and create/copy your API token.
@@ -49,16 +51,20 @@
 ### 🔄 Changed
 - **Strict & Proportional Persona (`core/prompt.txt`):** Crisp, direct operator responses scaled to the question — zero filler and no unnecessary follow-up questions.
 - **HUD-Matched Menus:** Right-click context menu and Quick Text Command bar now share the floating capsule's `#0E0E10` surface, subtle silver rim, and `Consolas` font.
+- **Left-Edge Big Pixel Ball HUD (`ui_island.py`):** Replaced the top floating capsule bar with a standalone `104×104` 4-level monochrome LED pixel ball (`ORB_RADIUS = 36.0`) anchored on the left of the screen (left-click to wake/mute, drag to move, right-click for menu).
+- **Name-Gated Execution (`core/prompt.txt`):** S.P.I.D.Y. now responds and executes tasks only when explicitly addressed by name (`"Spidy"` / `{assistant_name}`).
 
 ### 🛠️ Fixed & Cleaned Up
 - Fixed `ui_cards.py` text-wrapping flag (`Qt.TextFlag.TextWordWrap`) and aligned non-scrollable card layouts.
 - Removed deprecated WhatsApp bridge/headless code, MCP app connectors, and experimental subagent modules to keep the codebase lean and focused.
+- Fixed live-streaming card auto-hide timer in `ui_cards.py` (`_spec.duration_sec`) and verified offscreen PyQt6 rendering.
 
 ### 🧪 Try the New Features
 - **Visual Explanation Cards:** *"Explain how DNS works using visual cards."* / *"Explain black hole theory for 10 marks with a flowchart and table."* / *"Explain quadratic equations with steps and formulas."*
 - **Learned Skills:** *"Save a skill called morning setup: open Chrome to GitHub and open VS Code."* → *"Run my morning setup skill."* → *"Forget the morning setup skill."*
 - **Desktop Hands & Windows UIA:** *"Show numbers on screen and click the search bar."* / *"Open Notepad, type hello world, and save it."* / *"Open YouTube in Chrome and search for lo-fi music."*
 - **Floating Capsule HUD & Strict Persona:** Right-click the top capsule → click **Quick Text Command** to type silently, or ask *"What time is it?"* (1 direct sentence, zero filler).
+- **Big Pixel Ball, Live Text & Name-Gated Mode:** Say *"Spidy, what time is it?"* — the pixel ball on the left animates and the reply streams onto the screen card immediately with speaker audio muted (right-click the pixel ball → **Play Voice Output** to toggle).
 
 ---
 
