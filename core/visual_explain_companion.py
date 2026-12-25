@@ -192,12 +192,14 @@ class VisualExplainCompanion:
         self._lock = threading.Lock()
         self._handled_turns: set[int] = set()
         self._superseded_turns: set[int] = set()
+        self._shown_turns: set[int] = set()
 
     def mark_explicit_tool_call(self, turn_id: int) -> None:
         """Mark a turn as handled by an explicit `visual_explain` tool call."""
         with self._lock:
             self._superseded_turns.add(turn_id)
             self._handled_turns.add(turn_id)
+            self._shown_turns.add(turn_id)
 
     def maybe_trigger_async(
         self,
@@ -232,6 +234,7 @@ class VisualExplainCompanion:
         with self._lock:
             if turn_id in self._superseded_turns:
                 return
+            self._shown_turns.add(turn_id)
         overlay = self._overlay_provider()
         if overlay is None:
             return
@@ -240,3 +243,56 @@ class VisualExplainCompanion:
         else:
             for sp in specs:
                 overlay.show_card(sp)
+
+    def stream_response_if_unhandled(
+        self,
+        turn_id: int,
+        spoken_so_far: str,
+        title: str = "response",
+    ) -> bool:
+        """Stream spoken text on screen immediately as chunks arrive."""
+        clean = " ".join((spoken_so_far or "").split()).strip()
+        if not clean:
+            return False
+        with self._lock:
+            if turn_id in self._superseded_turns:
+                return False
+        overlay = self._overlay_provider()
+        if overlay is None:
+            return False
+        if hasattr(overlay, "stream_response"):
+            overlay.stream_response(turn_id, clean, title or "response")
+            return True
+        return False
+
+    def show_response_if_unhandled(
+        self,
+        turn_id: int,
+        assistant_text: str,
+        title: str = "response",
+    ) -> bool:
+        """Show the assistant's spoken text on screen when no visual deck was shown."""
+        clean = " ".join((assistant_text or "").split()).strip()
+        if not clean:
+            return False
+        with self._lock:
+            if turn_id in self._shown_turns or turn_id in self._superseded_turns:
+                return False
+            self._shown_turns.add(turn_id)
+            if len(self._shown_turns) > 64:
+                self._shown_turns = {t for t in self._shown_turns if t >= turn_id - 16}
+        overlay = self._overlay_provider()
+        if overlay is None:
+            return False
+        if hasattr(overlay, "stream_response"):
+            overlay.stream_response(turn_id, clean, title or "response")
+            return True
+        spec = ExplainCardSpec.from_args(
+            kind="note",
+            title=title or "response",
+            summary=clean,
+            duration_sec=18.0,
+            replace=True,
+        )
+        overlay.show_card(spec)
+        return True

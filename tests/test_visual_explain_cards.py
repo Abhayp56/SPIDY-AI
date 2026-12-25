@@ -310,3 +310,28 @@ def test_math_and_bars_formatting_and_visual_explain() -> None:
     assert fake.shown[1].kind == "bars"
     assert fake.shown[1].unit == "m/s^2"
     assert "Visual cards (2) are opening one by one" in res
+
+
+def test_show_response_if_unhandled_and_voice_output_default(tmp_path, monkeypatch) -> None:
+    fake = _FakeOverlay()
+    comp = VisualExplainCompanion(overlay_provider=lambda: fake)
+
+    # Unhandled turn displays spoken response on screen as a note card
+    shown = comp.show_response_if_unhandled(10, "It is 6:25 PM.", title="s.p.i.d.y.")
+    assert shown is True
+    assert len(fake.shown) == 1
+    assert fake.shown[0].kind == "note"
+    assert fake.shown[0].summary == "It is 6:25 PM."
+    assert fake.shown[0].replace is True
+
+    # Already-shown turn does not duplicate
+    assert comp.show_response_if_unhandled(10, "It is 6:25 PM.") is False
+
+    # Turn handled by explicit visual_explain is skipped
+    comp.mark_explicit_tool_call(11)
+    assert comp.show_response_if_unhandled(11, "Cards are on screen.") is False
+
+    # Voice output defaults to False (restricted from playing)
+    import memory.config_manager as cfg
+    monkeypatch.setattr(cfg, "load_api_keys", lambda: {})
+    assert cfg.get_voice_output_enabled() is False

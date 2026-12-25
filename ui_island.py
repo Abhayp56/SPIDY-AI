@@ -43,6 +43,7 @@ from PyQt6.QtWidgets import (
 from memory.config_manager import (
     get_gemini_key, save_api_keys, get_assistant_name,
     get_voice, get_push_to_talk_enabled, save_ui_mode,
+    get_voice_output_enabled, save_voice_output_enabled,
 )
 from core.autostart import is_autostart_enabled, set_autostart_enabled
 
@@ -73,16 +74,17 @@ class IslandWidget(QWidget):
       - SPEAKING:  Medium capsule (~410px) with red speaking indicator & speech waveform.
     """
 
-    # ASTRA notch.js drop-capsule dimensions
-    WINDOW_W = 336
-    WINDOW_H = 48
+    # Big standalone ASTRA LED pixel ball on the left of the screen
+    WINDOW_W = 104
+    WINDOW_H = 104
     EXPANDED_H = WINDOW_H
     W_LISTENING = WINDOW_W
     W_THINKING = WINDOW_W
     W_SPEAKING = WINDOW_W
-    COLLAPSED_W = 64
-    COLLAPSED_H = 6
+    COLLAPSED_W = WINDOW_W
+    COLLAPSED_H = WINDOW_H
     DROP_GAP_Y = 14
+    ORB_RADIUS = 36.0
 
     def __init__(self, ui_controller: "JarvisIslandUI"):
         super().__init__(
@@ -96,9 +98,12 @@ class IslandWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 
         self._state = "SLEEPING"
-        self._auto_hide = True
-        self._is_expanded = False
-        self._progress = 0.0
+        self._auto_hide = False
+        self._is_expanded = True
+        self._progress = 1.0
+        self._drag_offset: Optional[QPoint] = None
+        self._drag_moved = False
+        self._custom_pos: Optional[QPoint] = None
 
         self._audio_level = 0.0
         self._target_input_level = 0.0
@@ -109,21 +114,23 @@ class IslandWidget(QWidget):
         self._center_text = "Hey, how can I help?"
         self._activity = ""
 
-        # Position Setup (Centered horizontally at screen top)
+        # Position Setup (Left edge of screen, vertically centered)
         scr = QApplication.primaryScreen()
         if scr:
             geom = scr.geometry()
             self._screen_x = geom.x()
             self._screen_y = geom.y()
             self._screen_w = geom.width()
+            self._screen_h = geom.height()
         else:
             self._screen_x = 0
             self._screen_y = 0
             self._screen_w = 1920
+            self._screen_h = 1080
 
-        self._current_w = float(self.COLLAPSED_W)
-        self._current_h = float(self.COLLAPSED_H)
-        self._current_y = self._screen_y
+        self._current_w = float(self.WINDOW_W)
+        self._current_h = float(self.WINDOW_H)
+        self._current_y = float(self._screen_y + max(24, (self._screen_h - self.WINDOW_H) // 2))
 
         self._update_geometry_pos()
 
@@ -171,47 +178,32 @@ class IslandWidget(QWidget):
             return float(self.W_LISTENING)
 
     def _update_geometry_pos(self):
-        cx = self._screen_x + (self._screen_w - int(self._current_w)) // 2
-        self.setGeometry(cx, int(self._current_y), int(self._current_w), int(self._current_h))
+        if self._custom_pos is not None:
+            self.setGeometry(self._custom_pos.x(), self._custom_pos.y(), self.WINDOW_W, self.WINDOW_H)
+            return
+        left_x = self._screen_x + 18
+        mid_y = self._screen_y + max(24, (self._screen_h - self.WINDOW_H) // 2)
+        self.setGeometry(left_x, mid_y, self.WINDOW_W, self.WINDOW_H)
 
-    # ── Expansion & Collapse Controls ─────────────────────────────────────────
+    # ── Visibility Controls (Big Pixel Ball stays visible) ───────────────────
     def expand(self, keep_alive: bool = False):
-        """Smoothly reveal the compact panel from its top-center idle bar."""
         self._collapse_timer.stop()
-        if self._is_expanded:
-            return  # audio callbacks arrive frequently; do not restart the animation
         self._is_expanded = True
+        self._progress = 1.0
         self.show()
-        self._anim.stop()
-        self._anim.setDuration(440)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutBack)
-        self._anim.setStartValue(self._progress)
-        self._anim.setEndValue(1.0)
-        self._anim.start()
         self.update()
 
     def collapse(self):
-        """Fold back up into the top edge (ASTRA notch.js closing curve)."""
         self._collapse_timer.stop()
-        if not self._is_expanded and self._progress <= 0.001:
-            return
-        self._is_expanded = False
-        self._anim.stop()
-        self._anim.setDuration(300)
-        self._anim.setEasingCurve(QEasingCurve.Type.InCubic)
-        self._anim.setStartValue(self._progress)
-        self._anim.setEndValue(0.0)
-        self._anim.start()
+        self._is_expanded = True
+        self._progress = 1.0
+        self.update()
 
     def schedule_collapse(self, delay_ms: int = 2500):
         self._collapse_timer.stop()
-        if self._auto_hide and self._is_expanded:
-            self._collapse_timer.start(max(0, delay_ms))
 
     def _on_collapse_timeout(self):
-        if self._state == "SPEAKING":
-            return
-        self.collapse()
+        self.update()
 
     # ── State Updates ─────────────────────────────────────────────────────────
     def set_state(self, state: str):
@@ -270,117 +262,49 @@ class IslandWidget(QWidget):
         self.expand(keep_alive=(self._state in ("SPEAKING", "THINKING")))
         self.update()
 
-    # ── Paint Pipeline (ASTRA notch.js Drop Capsule) ──────────────────────────
+    # ── Paint Pipeline (Big Standalone ASTRA Pixel Ball) ─────────────────────
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
 
         w, h = float(self.width()), float(self.height())
-        if w <= 4 or h <= 2:
+        if w <= 4 or h <= 4:
             return
 
-        # Collapsed resting sliver at top edge
-        if self._progress < 0.18:
-            sliver = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
-            p.setPen(QPen(QColor(201, 201, 210, 95), 1.0))
-            p.setBrush(QColor(14, 14, 16, 245))
-            p.drawRoundedRect(sliver, sliver.height() / 2.0, sliver.height() / 2.0)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(242, 242, 245, 160))
-            p.drawRoundedRect(QRectF(w / 2.0 - 10.0, h / 2.0 - 0.8, 20.0, 1.6), 0.8, 0.8)
-            return
+        orb_c = QPointF(w / 2.0, h / 2.0)
+        orb_r = self.ORB_RADIUS
 
-        # Drop pill surface (#0E0E10) with soft outer shadow & 1px rgba(201,201,210,0.16) ring
-        pill = QRectF(3.0, 2.0, w - 6.0, h - 5.0)
-        rad = pill.height() / 2.0
-
-        # Ambient shadow underneath
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(14, 14, 16, int(110 * self._progress)))
-        p.drawRoundedRect(pill.translated(0, 2.5), rad, rad)
-
-        # Clip interior for ASTRA edge glows & top specular glint
-        clip_path = QPainterPath()
-        clip_path.addRoundedRect(pill, rad, rad)
-        p.save()
-        p.setClipPath(clip_path)
-
-        p.fillRect(pill, QColor(14, 14, 16, 250))
-
-        # Left & right blooming radial edge glows (ASTRA nc-glow.l / nc-glow.r)
+        # Ambient outer reactive halo
         glow_base, glow_dim = self._astra_state_glows()
-        reactive = 0.35 + min(0.65, self._audio_level * 1.4)
-        for gx in (pill.left() + 6.0, pill.right() - 6.0):
-            rg = QRadialGradient(QPointF(gx, pill.center().y()), pill.height() * 1.45)
-            c_hi = QColor(glow_base)
-            c_hi.setAlpha(int(85 * reactive * self._progress))
-            c_mid = QColor(glow_dim)
-            c_mid.setAlpha(int(36 * reactive * self._progress))
-            rg.setColorAt(0.0, c_hi)
-            rg.setColorAt(0.5, c_mid)
-            rg.setColorAt(1.0, QColor(14, 14, 16, 0))
-            p.fillRect(pill, QBrush(rg))
+        reactive = 0.35 + min(0.65, self._audio_level * 1.45)
+        halo_r = orb_r * 1.42
+        halo = QRadialGradient(orb_c, halo_r)
+        c_hi = QColor(glow_base)
+        c_hi.setAlpha(int(90 * reactive))
+        c_mid = QColor(glow_dim)
+        c_mid.setAlpha(int(40 * reactive))
+        halo.setColorAt(0.45, c_hi)
+        halo.setColorAt(0.75, c_mid)
+        halo.setColorAt(1.0, QColor(14, 14, 16, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(halo))
+        p.drawEllipse(orb_c, halo_r, halo_r)
 
-        # Top glassy specular highlight (rgba(242,242,245,0.08) -> 0)
-        top_grad = QLinearGradient(pill.left(), pill.top(), pill.left(), pill.top() + pill.height() * 0.48)
-        top_grad.setColorAt(0.0, QColor(242, 242, 245, 22))
-        top_grad.setColorAt(1.0, QColor(242, 242, 245, 0))
-        p.fillRect(QRectF(pill.left(), pill.top(), pill.width(), pill.height() * 0.48), QBrush(top_grad))
-        p.restore()
-
-        # Subtle outer rim + top 1px glint
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(QColor(201, 201, 210, 42), 1.0))
-        p.drawRoundedRect(pill, rad, rad)
-        p.setPen(QPen(QColor(242, 242, 245, 32), 1.0))
-        p.drawLine(QPointF(pill.left() + rad, pill.top() + 0.8), QPointF(pill.right() - rad, pill.top() + 0.8))
-
-        if self._progress < 0.45:
-            return
-
-        content_alpha = max(0.0, min(1.0, (self._progress - 0.45) / 0.45))
-        p.save()
-        p.setOpacity(content_alpha)
-
-        # ── Left Wing: Brand Mark (ASTRA nc-mark) ────────────────────────────
-        p.setPen(QColor(242, 242, 245))
-        p.setFont(QFont("Consolas", 10, QFont.Weight.ExtraBold))
-        p.drawText(
-            QRectF(pill.left() + 18.0, pill.top(), 92.0, pill.height()),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            self._brand_text[:10],
-        )
-
-        # ── Center: ASTRA Camera-Lens Orb + 4-Level LED Matrix ───────────────
-        orb_c = pill.center()
-        orb_r = 14.5
-        p.setBrush(QColor(14, 14, 16))
-        p.setPen(QPen(QColor(201, 201, 210, 48), 1.5))
+        # Dark-glass sphere (#0E0E10) + subtle silver rim
+        p.setBrush(QColor(14, 14, 16, 248))
+        p.setPen(QPen(QColor(201, 201, 210, 64), 1.6))
         p.drawEllipse(orb_c, orb_r + 1.5, orb_r + 1.5)
 
-        orb_grad = QRadialGradient(orb_c, orb_r)
-        orb_grad.setColorAt(0.0, QColor(35, 35, 39))
-        orb_grad.setColorAt(0.74, QColor(14, 14, 16))
-        orb_grad.setColorAt(1.0, QColor(14, 14, 16))
+        orb_grad = QRadialGradient(QPointF(orb_c.x() - orb_r * 0.25, orb_c.y() - orb_r * 0.28), orb_r * 1.2)
+        orb_grad.setColorAt(0.0, QColor(42, 42, 48))
+        orb_grad.setColorAt(0.65, QColor(14, 14, 16))
+        orb_grad.setColorAt(1.0, QColor(10, 10, 12))
         p.setBrush(QBrush(orb_grad))
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(orb_c, orb_r, orb_r)
-        self._draw_astra_led_globe(p, orb_c)
 
-        # ── Right Wing: Waveform / Thinking Spinner (ASTRA nc-status) ────────
-        right_box = QRectF(orb_c.x() + orb_r + 12.0, pill.top(), pill.right() - (orb_c.x() + orb_r + 28.0), pill.height())
-        if self._state in ("LISTENING", "SPEAKING"):
-            self._draw_astra_wave(p, right_box)
-        elif self._state in ("THINKING", "WORKING"):
-            self._draw_astra_thinking(p, right_box)
-        else:
-            lbl = "MUTED" if self._state == "MUTED" else "READY"
-            p.setPen(QColor(154, 154, 166))
-            p.setFont(QFont("Consolas", 9, QFont.Weight.Bold))
-            p.drawText(right_box, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, lbl)
-
-        p.restore()
+        # 4-level monochrome LED pixel matrix scaled to the big ball
+        self._draw_astra_led_globe(p, orb_c, orb_r)
 
     def _astra_state_glows(self) -> tuple[QColor, QColor]:
         if self._state in ("LISTENING", "SPEAKING"):
@@ -389,29 +313,39 @@ class IslandWidget(QWidget):
             return QColor("#C9C9D2"), QColor("#63636E")
         return QColor("#9A9AA6"), QColor("#3E3E45")
 
-    def _draw_astra_led_globe(self, p: QPainter, c: QPointF) -> None:
-        """ASTRA's 4-level monochrome LED pixel globe inside the center lens."""
+    def _draw_astra_led_globe(self, p: QPainter, c: QPointF, orb_r: float = 36.0) -> None:
+        """ASTRA's 4-level monochrome LED pixel globe scaled for the big pixel ball."""
         pal = (QColor(62, 62, 69), QColor(154, 154, 166), QColor(201, 201, 210), QColor(242, 242, 245))
-        grid = (-4.5, -1.5, 1.5, 4.5)
+        step = orb_r * 0.25
+        px_size = orb_r * 0.175
+        offsets = (-2.5, -1.5, -0.5, 0.5, 1.5, 2.5)
+        max_r = orb_r * 0.78
         active = self._state in ("LISTENING", "SPEAKING", "THINKING", "WORKING")
-        for gx in grid:
-            for gy in grid:
+        for ox in offsets:
+            for oy in offsets:
+                gx = ox * step
+                gy = oy * step
                 dist = math.hypot(gx, gy)
-                if dist > 6.2:
+                if dist > max_r:
                     continue
+                norm_d = dist / max(1.0, max_r)
                 if self._state in ("THINKING", "WORKING"):
                     ang = math.atan2(gy, gx) - math.radians(self._spinner_angle)
                     lvl = 3 if math.cos(ang) > 0.4 else (2 if math.cos(ang) > -0.2 else 0)
                 elif active:
-                    wave = 0.5 + 0.5 * math.sin(self._phase * 1.4 - dist * 0.55)
+                    wave = 0.5 + 0.5 * math.sin(self._phase * 1.4 - norm_d * 3.2)
                     boost = self._audio_level * 1.8
-                    score = wave + boost - dist * 0.08
+                    score = wave + boost - norm_d * 0.45
                     lvl = 3 if score > 1.05 else (2 if score > 0.65 else (1 if score > 0.3 else 0))
                 else:
-                    lvl = 1 if dist < 3.0 else 0
+                    lvl = 1 if norm_d < 0.55 else 0
                 p.setBrush(pal[lvl])
                 p.setPen(Qt.PenStyle.NoPen)
-                p.drawRect(QRectF(c.x() + gx - 1.1, c.y() + gy - 1.1, 2.2, 2.2))
+                p.drawRoundedRect(
+                    QRectF(c.x() + gx - px_size / 2.0, c.y() + gy - px_size / 2.0, px_size, px_size),
+                    1.2,
+                    1.2,
+                )
 
     def _draw_astra_wave(self, p: QPainter, box: QRectF) -> None:
         """ASTRA monochrome vertical waveform bars in the right capsule wing."""
@@ -732,68 +666,32 @@ class IslandWidget(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
-            pt = e.position().toPoint()
-            w = self.width()
-            h = self.height()
-
-            # Reference-style stop control: interrupt live speech, otherwise wake.
-            if pt.x() > w - 32 and pt.y() > h - 32:
-                if self._state == "SPEAKING" and self.ui_ctrl.on_interrupt:
-                    self.ui_ctrl.on_interrupt()
-                elif self.ui_ctrl.on_wake_manual:
-                    self.ui_ctrl.on_wake_manual()
-                e.accept()
-                return
-
-            # If clicked while collapsed: expand immediately!
-            if not self._is_expanded or self._progress < 0.5:
-                self.expand()
-                if self.ui_ctrl.on_wake_manual:
-                    self.ui_ctrl.on_wake_manual()
-                e.accept()
-                return
-
-            # 1. Hit test: Microphone button
-            if self._state == "LISTENING" and w >= 280:
-                mic_cx = w - 42.0
-                mic_cy = h / 2.0
-                dist_mic = math.hypot(pt.x() - mic_cx, pt.y() - mic_cy)
-                if dist_mic <= 15.0:
-                    self.ui_ctrl.muted = not self.ui_ctrl.muted
-                    self.update()
-                    e.accept()
-                    return
-
-            # 2. Hit test: Three dots menu button
-            dots_cx = w - 16.0
-            dots_cy = h / 2.0
-            dist_dots = math.hypot(pt.x() - dots_cx, pt.y() - dots_cy)
-            if dist_dots <= 13.0:
-                self._show_context_menu(e.globalPosition().toPoint())
-                e.accept()
-                return
-
-            # 3. Hit test: Avatar (Wake/Toggle)
-            avatar_cx = 29.0
-            avatar_cy = h / 2.0
-            if math.hypot(pt.x() - avatar_cx, pt.y() - avatar_cy) <= 18.0:
-                if self.ui_ctrl.on_wake_manual:
-                    self.ui_ctrl.on_wake_manual()
-                self.expand()
-                e.accept()
-                return
-
-            # The compact panel is fixed to the upper-center anchor.
+            self._drag_offset = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self._drag_moved = False
             e.accept()
-
         elif e.button() == Qt.MouseButton.RightButton:
             self._show_context_menu(e.globalPosition().toPoint())
             e.accept()
 
     def mouseMoveEvent(self, e):
-        e.ignore()
+        if self._drag_offset is not None and (e.buttons() & Qt.MouseButton.LeftButton):
+            new_pos = e.globalPosition().toPoint() - self._drag_offset
+            self._drag_moved = True
+            self._custom_pos = new_pos
+            self.move(new_pos)
+            e.accept()
 
     def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            was_drag = self._drag_moved
+            self._drag_offset = None
+            self._drag_moved = False
+            if not was_drag:
+                if self._state == "SLEEPING" and self.ui_ctrl.on_wake_manual:
+                    self.ui_ctrl.on_wake_manual()
+                else:
+                    self.ui_ctrl.muted = not self.ui_ctrl.muted
+                self.update()
         e.accept()
 
     def _show_context_menu(self, global_pos: QPoint):
@@ -849,6 +747,10 @@ class IslandWidget(QWidget):
 
         mute_act = menu.addAction("🔊  Unmute Microphone" if self.ui_ctrl.muted else "🔇  Mute Microphone")
         mute_act.triggered.connect(lambda: setattr(self.ui_ctrl, "muted", not self.ui_ctrl.muted))
+
+        voice_out_on = get_voice_output_enabled()
+        voice_out_act = menu.addAction("✓  Play Voice Output" if voice_out_on else "○  Play Voice Output (Screen Only)")
+        voice_out_act.triggered.connect(lambda: save_voice_output_enabled(not voice_out_on))
 
         menu.addSeparator()
         # Auto-Hide toggle

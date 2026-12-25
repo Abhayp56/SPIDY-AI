@@ -996,6 +996,7 @@ if _PYQT_AVAILABLE:
             self._anim_timer.timeout.connect(self._tick_anim)
             self._pos_anim: Optional[QPropertyAnimation] = None
             self._typewriters: List[tuple[QLabel, str, float, float]] = []
+            self._summary_lbl: Optional[QLabel] = None
 
             # Auto-select card width cleanly to avoid vertical cramping or scrolling
             card_w = self._choose_width(spec)
@@ -1150,6 +1151,7 @@ if _PYQT_AVAILABLE:
                     f"color: {_MONO_BRIGHT}; font-family: 'Consolas', 'Segoe UI', sans-serif;"
                     " font-size: 12.5px; font-weight: 500; line-height: 1.45; background: transparent;"
                 )
+                self._summary_lbl = summary_lbl
                 self._body_layout.addWidget(summary_lbl)
                 self._register_reveal(summary_lbl, stagger)
                 self._register_typewriter(summary_lbl, spec.summary, stagger, cps=72.0)
@@ -1279,6 +1281,20 @@ if _PYQT_AVAILABLE:
             self._body_layout.addWidget(table)
             self._register_reveal(table, base_delay + 0.06)
 
+        def update_live_text(self, text: str) -> None:
+            """Update the card's response text immediately without typewriter lag."""
+            if self._summary_lbl is None:
+                return
+            self._typewriters = [tw for tw in self._typewriters if tw[0] is not self._summary_lbl]
+            self._reveal_widgets = [rw for rw in self._reveal_widgets if rw[0] is not self._summary_lbl]
+            eff = self._summary_lbl.graphicsEffect()
+            if isinstance(eff, QGraphicsOpacityEffect):
+                eff.setOpacity(1.0)
+            self._summary_lbl.setText(text)
+            self.adjustSize()
+            if self._spec.duration_sec > 0:
+                self._auto_hide_timer.start(int(self._spec.duration_sec * 1000))
+
         def start_open(self, pos: QPoint) -> None:
             """Show card at `pos` and trigger ASTRA corner-grow + staggered reveal."""
             self._closing = False
@@ -1384,15 +1400,44 @@ if _PYQT_AVAILABLE:
 
         show_card_requested = pyqtSignal(object)
         show_cards_requested = pyqtSignal(object, int)
+        stream_response_requested = pyqtSignal(int, str, str)
         hide_requested = pyqtSignal()
 
         def __init__(self) -> None:
             super().__init__(None)
             self._cards: List[_ExplainCardWindow] = []
             self._pending_timers: List[QTimer] = []
+            self._live_card: Optional[_ExplainCardWindow] = None
+            self._live_turn_id: Optional[int] = None
             self.show_card_requested.connect(self._apply_card)
             self.show_cards_requested.connect(self._apply_cards_staggered)
+            self.stream_response_requested.connect(self._apply_stream_response)
             self.hide_requested.connect(self._hide_all)
+
+        def stream_response(self, turn_id: int, text: str, title: str = "response") -> None:
+            """Thread-safe entrypoint to stream spoken text on screen instantaneously."""
+            if QThread.currentThread() == self.thread():
+                self._apply_stream_response(turn_id, text, title)
+            else:
+                self.stream_response_requested.emit(turn_id, text, title)
+
+        def _apply_stream_response(self, turn_id: int, text: str, title: str) -> None:
+            if self._live_card is not None and self._live_turn_id == turn_id and self._live_card in self._cards:
+                self._live_card.update_live_text(text)
+                self._reflow_positions(animate_all=False)
+                return
+            spec = ExplainCardSpec.from_args(
+                kind="note",
+                title=title or "response",
+                summary=text,
+                duration_sec=18.0,
+                replace=True,
+            )
+            self._apply_card(spec)
+            self._live_card = self._cards[-1] if self._cards else None
+            self._live_turn_id = turn_id
+            if self._live_card is not None:
+                self._live_card.update_live_text(text)
 
         def active_count(self) -> int:
             return len(self._cards)
@@ -1430,6 +1475,9 @@ if _PYQT_AVAILABLE:
                 card.start_close()
 
         def _on_card_closed(self, card: _ExplainCardWindow) -> None:
+            if card is self._live_card:
+                self._live_card = None
+                self._live_turn_id = None
             if card in self._cards:
                 self._cards.remove(card)
                 self._reflow_positions(animate_all=True)

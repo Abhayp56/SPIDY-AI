@@ -119,6 +119,7 @@ from memory.config_manager     import (
     get_brief_enabled, get_media_resolution, get_proactive_audio_enabled,
     get_push_to_talk_enabled, get_thinking_enabled, get_turn_tuning, get_voice,
     get_wake_word_enabled, save_wake_word_enabled,    get_input_device, get_output_device,
+    get_voice_output_enabled,
     get_ui_mode, get_boot_greet_enabled, get_user_name,
 )
 from core.autonomous_worker    import get_worker
@@ -1545,8 +1546,8 @@ class JarvisLive:
             # So the test is not "is the mic loud" but "is the mic louder than
             # the echo of what we are playing right now", sustained long enough
             # that a cough or a keystroke cannot trigger it.
-            if jarvis_speaking:
-                # Nothing is streamed while JARVIS talks.
+            if jarvis_speaking and get_voice_output_enabled():
+                # Nothing is streamed while JARVIS talks on speakers.
                 #
                 # Interrupting by voice used to live here: `EchoGuard` can pick a
                 # user out from under our own echo, and `core/echo.py` still does
@@ -1739,6 +1740,11 @@ class JarvisLive:
                             if txt and not _is_repeat_chunk(txt, out_buf):
                                 out_buf.append(txt)
                                 self._maybe_auto_explain_from_buffers(in_buf, out_buf)
+                                self._explain_companion.stream_response_if_unhandled(
+                                    self._explain_turn_seq,
+                                    " ".join(out_buf),
+                                    title=self._asst_name.lower(),
+                                )
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
                                 # alone cannot show. Pure string work — it adds
@@ -1797,6 +1803,14 @@ class JarvisLive:
                                 self._last_out_logged = full_out
                                 self.ui.write_log(f"{self._asst_name}: {full_out}")
                                 self._session_log.append(f"{self._asst_name}: {full_out}")
+                                try:
+                                    self._explain_companion.show_response_if_unhandled(
+                                        self._explain_turn_seq,
+                                        full_out,
+                                        title=self._asst_name.lower(),
+                                    )
+                                except Exception:
+                                    pass
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
                                         "type": "log", "speaker": "jarvis",
@@ -1990,26 +2004,30 @@ class JarvisLive:
                     # yielded frames, so a block too short to analyse cannot
                     # shift everything after it out of step with the audio.
                     self._play_cursor += pcm.size / RECEIVE_SAMPLE_RATE
+                    voice_out = get_voice_output_enabled()
                     if frames:
                         frames = self._visemes.frames(frames, hop)
                         self.ui.push_visemes(frames, hop, at)
                         # Barge-in needs to know what we are playing, not just
                         # how loud: the guard subtracts this from the microphone.
                         self._out_level = max(f[0] for f in frames)
-                        self._echo.note_output(pcm, RECEIVE_SAMPLE_RATE,
-                                               self._out_level)
+                        if voice_out:
+                            self._echo.note_output(pcm, RECEIVE_SAMPLE_RATE,
+                                                   self._out_level)
                     else:
                         lvl = _pcm_level(pcm)
                         self.ui.set_audio_level(lvl)
                         self._out_level = lvl
-                        self._echo.note_output(pcm, RECEIVE_SAMPLE_RATE, lvl)
+                        if voice_out:
+                            self._echo.note_output(pcm, RECEIVE_SAMPLE_RATE, lvl)
                 except Exception:
                     pass
 
-                try:
-                    await asyncio.to_thread(stream.write, bytes(batch))
-                except (RuntimeError, asyncio.CancelledError):
-                    break   # executor shutting down — exit cleanly
+                if get_voice_output_enabled():
+                    try:
+                        await asyncio.to_thread(stream.write, bytes(batch))
+                    except (RuntimeError, asyncio.CancelledError):
+                        break   # executor shutting down — exit cleanly
         except Exception as e:
             print(f"[JARVIS] ❌ Play: {e}")
             raise

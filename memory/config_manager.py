@@ -425,4 +425,14 @@ def get_boot_greet_enabled() -> bool:
 
 def save_boot_greet_enabled(enabled: bool) -> None:
     """Persist boot greeting preference."""
-    _patch_config(boot_greet_enabled=bool(enabled))
+    _patch_config(boot_greet_enabled=bool(enabled))
+
+
+def get_voice_output_enabled() -> bool:
+    """Whether assistant voice audio is played out of the speakers (False = screen-only)."""
+    return bool(load_api_keys().get("voice_output_enabled", False))
+
+
+def save_voice_output_enabled(enabled: bool) -> None:
+    """Persist whether assistant voice audio is played out of the speakers."""
+    _patch_config(voice_output_enabled=bool(enabled))
